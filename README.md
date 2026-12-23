@@ -1,75 +1,36 @@
-# React + TypeScript + Vite
+# Grey Wallet: e-wallet frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React + TypeScript + Vite frontend for the NestJS `e-wallet` backend. It's a mobile-first wallet app: a bottom tab bar on phones and a sidebar on desktop, with a white and grey look.
 
-Currently, two official plugins are available:
+## Run
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```bash
+# 1. backend (in ../e-wallet): Postgres + Redis up, migrations run, then
+npm run start:dev          # listens on :5000
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+# 2. frontend
+npm install
+npm run dev                # http://localhost:5173
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+The backend does not enable CORS. In development, the app calls `/api/v1/...` on its own origin and Vite forwards `/api` to `http://localhost:5000` (see `vite.config.ts`). To point it at another backend, set `BACKEND_URL` in `.env.local`. For a production build served from a different origin, either enable CORS on the backend or serve both behind one reverse proxy.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Screens and endpoints
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+| Screen | Route | Backend calls |
+|---|---|---|
+| Welcome / Sign in / Register (4 steps) | `/welcome`, `/sign-in`, `/register` | `POST /person`, `GET /person?searchQuery=`, `GET /city/states`, `GET /city?state=` |
+| Home: balance card, quick actions, KYC progress, recent docs | `/` | `GET /wallets/:id`, `GET /document?personId=` |
+| Verify: NIN, BVN, tier ladder | `/verify` | `PATCH /person/:id/link-nin`, `/link-bvn`, `/upgrade-tier` |
+| Documents | `/documents` | `GET/POST /document`, `PATCH/DELETE /document/:id`, `GET /document-type` |
+| Profile | `/me` | `GET /person/:id` |
+| Admin: overview, customers, document review, document types | `/admin/...` | `GET /health`, `GET /person` (search, filters, sort, paging), `PATCH /document/:id {verified}`, `/document-type` CRUD |
 
-```
+## Known gaps (waiting on the backend)
+
+- **No login endpoint.** Sign-in finds the account by email or phone, and the password is not checked. Swap `SignInPage`'s mutation for `POST /auth/login` once it exists.
+- **No roles or guards.** The admin console is open to every signed-in user.
+- **NIN/BVN status isn't returned** by `GET /person`. The app remembers it on the device after a successful link, or after a 409 "already linked".
+- **The wallet can only be fetched by its own id**, and the backend has no `wallets` migration yet. Users paste a wallet ID on the balance card.
+- **`verified=false`** on `GET /document` is parsed as `true` (`Boolean("false")`), and **`tier`** on `GET /person` fails `@IsEnum` as a query string. The app filters verified status on the client and doesn't send `tier`.
+- **`unwrap()` imports `NotFoundError` from `rxjs`**, so domain not-found errors come back as 500 instead of 404.
